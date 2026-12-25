@@ -141,7 +141,6 @@ class ChromeHelperTests(unittest.TestCase):
                 mock.patch.dict(os.environ, {"GPB_CHROME_PATH": str(Path(tmp) / "missing")}),
                 mock.patch.object(chrome.shutil, "which", return_value=None),
                 mock.patch.object(chrome.sys, "platform", "linux"),
-                mock.patch.object(chrome.os, "name", "posix"),
             ):
                 # On Linux/macOS the fixed candidate paths do not exist in a temp environment.
                 self.assertIsNone(find_chrome())
