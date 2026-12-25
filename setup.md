@@ -6,7 +6,7 @@ The tool keeps code in one folder (for example `C:\Tools\gphotos-backup`) and da
 
 ## 1. Install Python and Google Chrome
 
-1. Open <https://www.python.org/downloads/windows/> and download Python 3.11 or newer.
+1. Open <https://www.python.org/downloads/windows/> and download Python 3.13 or 3.14. Only these versions are supported.
 2. Run the installer. Tick **Add python.exe to PATH**, then click **Install Now**. The default per-user install is fine.
 3. Open a new Command Prompt (press `Win`, type `cmd`, press Enter) and check:
 
@@ -14,7 +14,7 @@ The tool keeps code in one folder (for example `C:\Tools\gphotos-backup`) and da
    py --version
    ```
 
-   It must print `Python 3.11` or newer. If `py` is not found, close the Command Prompt, open a new one, and try again. If it still fails, reinstall Python and tick **Add python.exe to PATH**.
+   It must print `Python 3.13` or `Python 3.14`. If `py` is not found, close the Command Prompt, open a new one, and try again. If it still fails, reinstall Python and tick **Add python.exe to PATH**.
 4. Install Google Chrome from <https://www.google.com/chrome/> if it is not installed. Normal login opens Google Chrome with its own backup profile; it does not touch your everyday Chrome profile. If Chrome is missing, `login` prints a warning and falls back to a Playwright-controlled browser window. `run.bat` also installs Playwright Chromium on first run for saved-cookie reads and the page-download fallback.
 
 ## 2. Put the tool in a folder
@@ -216,7 +216,7 @@ Do not run `login` while the watcher is running; stop the task first. If you see
 
 ## 8. Linux and macOS
 
-Python 3.11 or newer is required. Install Google Chrome for the normal login route.
+Python 3.13 or 3.14 is required. Only these versions are supported. Install Google Chrome for the normal login route.
 
 ```bash
 cd gphotos-backup
