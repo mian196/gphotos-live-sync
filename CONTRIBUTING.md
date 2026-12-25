@@ -2,7 +2,7 @@
 
 ## Run the tests locally
 
-Use Python 3.11 or newer. A virtual environment keeps the tools separate from your system Python.
+Use Python 3.13 or 3.14. Only these versions are supported. A virtual environment keeps the tools separate from your system Python.
 
 ```bash
 python -m venv .venv
