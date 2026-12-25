@@ -6,7 +6,7 @@ The official Google Photos Library API can no longer read a user's whole library
 
 > **Unofficial and personal-use only.** This uses undocumented Google endpoints. Google can change them without notice, and automated access may conflict with Google's Terms of Service and can lead to rate limits or account restrictions. Use the default slow pacing, keep it to your own account, and do not share the backup folder: it contains a live browser session.
 
-Full setup steps for Windows 11 are in [setup.md](setup.md). Linux and macOS use `./run.sh` in place of `run.bat`.
+Requires Python 3.13 or 3.14 only. Full setup steps for Windows 11 are in [setup.md](setup.md). Linux and macOS use `./run.sh` in place of `run.bat`.
 
 ## Folder layout
 
