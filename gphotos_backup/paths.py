@@ -223,6 +223,7 @@ def set_file_times(path: str | os.PathLike[str], when: datetime) -> None:
         create_file.restype = wintypes.HANDLE
         set_file_time = kernel32.SetFileTime
         set_file_time.argtypes = [
+            wintypes.HANDLE,
             ctypes.POINTER(wintypes.FILETIME),
             ctypes.POINTER(wintypes.FILETIME),
             ctypes.POINTER(wintypes.FILETIME),
