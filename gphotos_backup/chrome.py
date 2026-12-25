@@ -317,6 +317,8 @@ class NormalChrome:
 
         deadline = time.monotonic() + max(1.0, float(startup_timeout))
         last_port: int | None = None
+        exited_at: float | None = None
+        exit_grace = min(8.0, max(1.0, float(startup_timeout)))
         while time.monotonic() < deadline:
             info = _read_port_file(profile_dir)
             if info is not None:
@@ -329,26 +331,39 @@ class NormalChrome:
                     ws_url = str(version_info.get("webSocketDebuggerUrl") or f"ws://127.0.0.1:{port}{ws_path}")
                     return cls(process=process, profile_dir=profile_dir, port=port, ws_url=ws_url, version=version)
             if process.poll() is not None:
-                # Chrome hands off to an existing process for the same user-data-dir and exits.
-                _terminate_process(process)
-                raise ChromeProfileBusy(
-                    "Chrome exited before it opened the backup profile. Another Chrome window may "
-                    "already use this profile, or Chrome failed to start."
-                )
+                # Chrome can exit at once and keep running in a new process: when it starts from an
+                # elevated console it relaunches itself without admin rights, and it hands off to an
+                # existing process for the same user-data-dir. The new process still writes the port
+                # file, so keep checking for a short time before we report a problem.
+                if exited_at is None:
+                    exited_at = time.monotonic()
+                elif time.monotonic() - exited_at >= exit_grace:
+                    break
             time.sleep(0.15)
 
         _terminate_process(process)
+        if exited_at is not None:
+            code = process.returncode
+            raise ChromeProfileBusy(
+                f"Chrome exited before it opened the backup profile (exit code {code}). Another Chrome window "
+                "may already use this profile, or Chrome failed to start."
+            )
         detail = f" (last port: {last_port})" if last_port else ""
         raise ChromeUnavailable(
             f"Chrome did not open a localhost debugging port within {startup_timeout:.0f} seconds{detail}."
         )
 
     def is_running(self) -> bool:
-        return not self._closed and self.process.poll() is None
+        if self._closed:
+            return False
+        if self.process.poll() is None:
+            return True
+        # Chrome may have handed off to a new process, for example after an elevated start.
+        return _http_json(self.port, timeout=1.0) is not None
 
     def cookies(self) -> list[dict]:
         """Read decrypted cookies from the live browser with CDP Storage.getCookies."""
-        if self.process.poll() is not None:
+        if not self.is_running():
             raise ChromeCDPError("Chrome is no longer running")
         result = cdp_call(self.ws_url, "Storage.getCookies", timeout=15.0)
         cookies = result.get("cookies")
@@ -361,11 +376,14 @@ class NormalChrome:
         if self._closed:
             return
         self._closed = True
+        running = self.process.poll() is None or _http_json(self.port, timeout=1.0) is not None
+        if not running:
+            return
+        try:
+            cdp_call(self.ws_url, "Browser.close", timeout=4.0, expect_response=False)
+        except Exception as exc:
+            log.warning("Could not ask Chrome to close through CDP: %s", exc)
         if self.process.poll() is None:
-            try:
-                cdp_call(self.ws_url, "Browser.close", timeout=4.0, expect_response=False)
-            except Exception as exc:
-                log.warning("Could not ask Chrome to close through CDP: %s", exc)
             try:
                 self.process.wait(timeout=10)
             except subprocess.TimeoutExpired:
@@ -379,6 +397,14 @@ class NormalChrome:
                         self.process.wait(timeout=5)
                     except subprocess.TimeoutExpired:
                         pass
+                return
+        # Chrome may have handed off to a new process that we do not own. Wait for its port to close.
+        stop_deadline = time.monotonic() + 10.0
+        while time.monotonic() < stop_deadline:
+            if _http_json(self.port, timeout=0.5) is None:
+                return
+            time.sleep(0.2)
+        log.warning("Chrome is still running after the CDP close request.")
 
 
 def _terminate_process(process: subprocess.Popen) -> None:
