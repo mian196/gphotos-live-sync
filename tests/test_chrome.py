@@ -135,6 +135,38 @@ class ChromeHelperTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"GPB_CHROME_PATH": str(exe)}):
                 self.assertEqual(find_chrome(), exe)
 
+    def test_launch_waits_for_port_after_launcher_process_exits(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "chrome.exe"
+            exe.write_bytes(b"fake")
+            profile = Path(tmp) / "profile"
+            fake_process = mock.Mock()
+            fake_process.poll.return_value = 0
+            fake_process.returncode = 0
+            reads = {"count": 0}
+
+            def fake_read_port(_profile):
+                reads["count"] += 1
+                if reads["count"] >= 2:
+                    return 9333, "/devtools/browser/test"
+                return None
+
+            version = {
+                "Browser": "Chrome/159.0.0.0",
+                "webSocketDebuggerUrl": "ws://127.0.0.1:9333/devtools/browser/test",
+            }
+            with (
+                mock.patch.object(chrome.subprocess, "Popen", return_value=fake_process),
+                mock.patch.object(chrome, "_read_port_file", side_effect=fake_read_port),
+                mock.patch.object(chrome, "_http_json", return_value=version),
+                mock.patch.object(chrome.time, "sleep"),
+            ):
+                launched = chrome.NormalChrome.launch(profile, chrome_path=exe)
+                running = launched.is_running()
+            self.assertEqual(launched.port, 9333)
+            self.assertEqual(launched.version, "159.0.0.0")
+            self.assertTrue(running)
+
     def test_find_chrome_returns_none_for_missing_override(self):
         with tempfile.TemporaryDirectory() as tmp:
             with (
