@@ -1,0 +1,24 @@
+# Python / virtual environments / caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Google Photos backup state and browser sessions (never commit these)
+.gphotos-backup/
+.gphotos_backup_target
+browser-profile/
+sync.lock
+sync.log
+*.sqlite3
+*.sqlite3-*
+
+# Backup data if a backup folder is placed inside the project
+Library/
+Albums/
