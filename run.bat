@@ -31,5 +31,5 @@ exit /b %RC%
 
 :setup_failed
 echo.
-echo Setup failed. Install Python 3.11 or newer and check the internet connection, then run this file again.
+echo Setup failed. Install Python 3.13 or 3.14 and check the internet connection, then run this file again.
 exit /b 1
