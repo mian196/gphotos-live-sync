@@ -208,7 +208,7 @@ class PhotosClientTransportTests(unittest.TestCase):
         with self.assertRaises(AuthError):
             client.fetch_original(self.base_url + "/media/html", str(tmp))
         self.assertFalse(tmp.exists())
-        with self.assertRaises(AuthError) as ctx:
+        with self.assertRaises(PhotosApiError) as ctx:
             client.fetch_original(self.base_url + "/media/json", str(tmp))
         self.assertIn("refusing to save", str(ctx.exception))
         self.assertFalse(tmp.exists())
