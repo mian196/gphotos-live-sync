@@ -251,8 +251,8 @@ That command may ask for `sudo`. As on Windows, `login` opens normal Google Chro
 | `doctor` says `FAIL Google Photos API shape` and names a call | Google may have changed its internal web API. The line names the broken call (`Z5xsfc`, `lcxiM`, `EWgK9e`, or `VrseUb`). Update the tool code; download-URL failures still try the browser page fallback, and if that also fails the item is marked failed and logged, not skipped silently. |
 | `doctor` says `WARN link support` with symlinks not permitted | On Windows, enable **Developer Mode** (Settings > System > For developers) or run doctor from an administrator prompt to allow symlinks. Hard links already work for normal-space album entries; low-space mode uses relative symlinks when permitted, otherwise hard links, and copies only if both fail. |
 | Album files are copies, not links | Run `run.bat doctor` to see the link support line. The backup folder may be on exFAT/FAT, or symlinks may not be permitted. Move to an NTFS folder and/or enable Developer Mode, then run `run.bat relink`. The log records `link copy` and the summary shows the copy count. |
-| `WARN disk space` in doctor | Free space is low (under 5 GB, under 10% of the drive, or less than the estimated remaining download). Free up space on the SSD and run `run.bat sync-once` again. Below `--low-space-gb` (default 2 GB), new album entries prefer relative symlinks. |
-| Disk is full or downloads fail | Free up space on the SSD and run `run.bat sync-once` again. Failed items are retried; finished files are kept. |
+| `WARN disk space` in doctor | Free space is low (under 5 GB, under 10% of the drive, or less than the estimated remaining download). Free space on the SSD and run `run.bat sync-once` again. Below `--low-space-gb` (default 2 GB), new album entries prefer relative symlinks. |
+| Disk is full or downloads fail | Free space on the SSD and run `run.bat sync-once` again. Failed items are retried; finished files are kept. |
 | Backup looks incomplete after a crash | Run `run.bat sync-once` again. Temporary files are cleaned up, reserved paths are reused, and completed files are not downloaded twice. |
 
 ## Limits to know
