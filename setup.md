@@ -1,8 +1,8 @@
 # Setup (Windows 11)
 
-This guide installs the tool, signs in once in normal Google Chrome, runs the first backup, checks the setup with `doctor`, and starts the watcher at Windows logon. It does not need admin rights. Linux and macOS steps are at the end.
+This guide sets up the tool, signs in once in normal Google Chrome, runs the first backup, checks the setup with `doctor`, and starts the watcher at Windows logon. It does not need admin rights. Linux and macOS steps are at the end.
 
-The tool keeps code in one folder (for example `C:\Tools\gphotos-backup`) and data in a second folder you choose at first run, for example `D:\GooglePhotosBackup`. Choose a short **NTFS** folder on the SSD. Everything for the backup stays in that one folder so album links do not cross drives.
+The tool code stays in this repo folder. Backup data goes in a second folder you choose at first run, for example `D:\GooglePhotosBackup`. Choose a short **NTFS** folder on the SSD. Everything for the backup stays in that folder so album links do not cross drives.
 
 ## 1. Install Python and Google Chrome
 
@@ -17,26 +17,11 @@ The tool keeps code in one folder (for example `C:\Tools\gphotos-backup`) and da
    It must print `Python 3.13` or `Python 3.14`. If `py` is not found, close the Command Prompt, open a new one, and try again. If it still fails, reinstall Python and tick **Add python.exe to PATH**.
 4. Install Google Chrome from <https://www.google.com/chrome/> if it is not installed. Normal login opens Google Chrome with its own backup profile; it does not touch your everyday Chrome profile. If Chrome is missing, `login` prints a warning and falls back to a Playwright-controlled browser window. `run.bat` also installs Playwright Chromium on first run for saved-cookie reads and the page-download fallback.
 
-## 2. Put the tool in a folder
+## 2. First login (one time, normal Chrome window)
 
-Copy the whole `gphotos-backup` folder to a simple path, for example:
+Keep the repo folder separate from the backup folder. Do not put the backup folder inside OneDrive or another synced folder: `.gphotos-backup\browser-profile` holds a live Google session.
 
-```text
-C:\Tools\gphotos-backup\
-    run.bat
-    run.sh
-    requirements.txt
-    README.md
-    setup.md
-    gphotos_backup\
-    tests\
-```
-
-Keep the tool folder separate from the backup folder. Do not put either folder inside OneDrive or another synced folder: `.gphotos-backup\browser-profile` holds a live Google session.
-
-## 3. First login (one time, normal Chrome window)
-
-1. Open File Explorer, go to `C:\Tools\gphotos-backup`, click the address bar, type `cmd`, and press Enter. A Command Prompt opens in that folder.
+1. Open a Command Prompt in the repo folder (the folder that contains `run.bat`).
 2. Run:
 
    ```bat
@@ -61,7 +46,26 @@ The password is never typed into this tool. There is no Google Cloud project, AP
 
 Chrome may show a notice about remote debugging while the login window is open. The tool uses a localhost port only to read cookies from the live browser and closes Chrome when you finish. It never reads or decrypts Chrome's `Cookies` database file directly. If normal Chrome or the debugging port is unavailable, the console prints a warning and falls back to a Playwright-controlled window as a last resort. Run `doctor` after login to see which cookie route was recorded.
 
-## 4. Check the setup with doctor
+### Alternative: import cookies.txt from your normal browser
+
+Use this when Google says "This browser or app may not be secure" or a browser window cannot open. Google blocks sign-in from automated browsers, so do the sign-in in your everyday browser instead.
+
+1. In your normal browser, install the **Get cookies.txt LOCALLY** extension (Chrome Web Store) or another cookie export extension. Allow it to run in Incognito windows.
+2. Open a new Incognito window and sign in at <https://photos.google.com/>. Wait until your library is visible.
+3. With the Google Photos tab open, click the **Get cookies.txt LOCALLY** icon and choose **Export all cookies** (or export from the Google Photos tab). Save the file as `cookies.txt` in Downloads. Keep the file out of shared folders.
+4. Check that the file is not empty: open it in Notepad and look for lines with `google.com`.
+5. Close the Incognito window. Treat `cookies.txt` like a password: delete it after import and do not share it.
+6. In the tool Command Prompt, run:
+
+   ```bat
+   run.bat login --cookies "%USERPROFILE%\Downloads\cookies.txt"
+   ```
+
+   On Linux/macOS use `./run.sh login --cookies ~/Downloads/cookies.txt`. The tool checks the session, prints `Signed in as: ...`, and saves the cookies to `<backup folder>\.gphotos-backup\cookies.json`. Later runs read that file first. No browser window opens for this route.
+
+To switch back to the normal Chrome route later, run `run.bat login` without `--cookies`; the old `cookies.json` is removed on success.
+
+## 3. Check the setup with doctor
 
 Run:
 
@@ -91,7 +95,7 @@ Result: PASS with warnings - review the WARN items above.
 - Stop the watcher before running doctor. If another backup process is using the profile, the `browser launch` check is skipped with `WARN` so it does not collide with the watcher; all other checks still run.
 - On Windows without Developer Mode or an elevated prompt, `link support` usually reports hard links working and symlinks not permitted. That is a warning, not a failure: normal-space album entries use hard links, and low-space mode uses relative symlinks when permitted, otherwise hard links, and copies only as a last resort.
 
-## 5. First backup
+## 4. First backup
 
 In the same Command Prompt (or a new one opened in the tool folder):
 
@@ -140,7 +144,7 @@ Open `D:\GooglePhotosBackup\Library\` for the originals and `D:\GooglePhotosBack
 
 If a run ends with problems, read the list it prints and `D:\GooglePhotosBackup\.gphotos-backup\sync.log`. Run `run.bat sync-once` again to retry failed items.
 
-## 6. Schedule the watcher at Windows logon
+## 5. Schedule the watcher at Windows logon
 
 Test the watcher once in the Command Prompt first:
 
@@ -171,9 +175,9 @@ Now open Task Scheduler: press `Win+R`, type `taskschd.msc`, press Enter. Select
 
 - Click **New...**
 - **Action:** `Start a program`
-- **Program/script:** `C:\Tools\gphotos-backup\run.bat` (use your real tool path; wrap it in quotes if the path has spaces).
+- **Program/script:** the full path of `run.bat` in your repo folder (wrap it in quotes if the path has spaces).
 - **Add arguments:** `watch --interval 900 --target "D:\GooglePhotosBackup"` (use your real backup folder; keep the quotes). To change the low-space link threshold, add `--low-space-gb 2` (or another number).
-- **Start in:** `C:\Tools\gphotos-backup` (your real tool folder, without quotes unless it has spaces).
+- **Start in:** the same repo folder (without quotes unless it has spaces).
 - Click **OK**.
 
 `900` seconds is 15 minutes. The watcher also does a full scan every 24 hours. To change that, add `--full-every-hours 12` to **Add arguments**.
@@ -203,23 +207,24 @@ Now open Task Scheduler: press `Win+R`, type `taskschd.msc`, press Enter. Select
 
 The watcher uses a lock file, so starting it twice or running `sync-once` while it runs is safe: the second process exits with a clear "already running" message. `login`, `relink`, and `doctor` also respect this lock. Stop the watcher task before running `login` or a complete `doctor` check.
 
-## 7. When you need to sign in again
+## 6. When you need to sign in again
 
 Google sessions expire after a long time or after a password change. Watcher and sync runs detect an expired session and tell you to run `login` again. The watcher stops after three sign-in failures in a row and logs a clear message. To fix it:
 
 1. In Task Scheduler, select **Google Photos Backup Watcher** and click **End** if it is still running.
-2. In the tool Command Prompt, run `run.bat login` and sign in again in the normal Chrome window as in step 3.
+2. In the tool Command Prompt, run `run.bat login` and sign in again in the normal Chrome window as in step 2.
 3. Run `run.bat doctor` to confirm the browser, cookie route, and saved session checks pass.
 4. In Task Scheduler, right-click the task and click **Run** (or log off and on again).
 
 Do not run `login` while the watcher is running; stop the task first. If you see `Chrome exited before it opened the backup profile` or `profile is busy`, close any other Chrome window that uses the backup profile, then run `login` again.
 
-## 8. Linux and macOS
+## 7. Linux and macOS
 
 Python 3.13 or 3.14 is required. Only these versions are supported. Install Google Chrome for the normal login route.
 
+From the repo folder:
+
 ```bash
-cd gphotos-backup
 ./run.sh login
 ./run.sh doctor
 ./run.sh sync-once --dry-run
@@ -241,10 +246,10 @@ That command may ask for `sudo`. As on Windows, `login` opens normal Google Chro
 |---|---|
 | `No saved Google session yet` or sign-in messages | Run `run.bat login` in a Command Prompt and press Enter in the console only after the Google Photos library is fully visible in the Chrome window. |
 | `Normal Chrome with a localhost CDP port is not available ... Falling back to the Playwright browser window` | Install Google Chrome (or set `GPB_CHROME_PATH` to `chrome.exe`), close other Chrome windows that use the backup profile, then run `run.bat login` again. `doctor` will show the cookie route as Playwright fallback until you do. |
-| Google says the browser is not secure, or the Chrome window will not open | Install or update Google Chrome and retry `run.bat login`. The Playwright fallback can use its bundled browser by running `set GPB_BROWSER_CHANNEL=chromium` in the same Command Prompt before `run.bat login`; this affects only the Playwright fallback and headless profile reads. |
+| Google says "This browser or app may not be secure" | You are signing in from the Playwright-controlled fallback window, which Google blocks on purpose. Close that window. Option A: install or update Google Chrome, make sure no other window uses the backup profile, then run `run.bat login` again and sign in in the normal Chrome window. Option B: use `run.bat login --cookies FILE` with a cookies.txt exported from your normal browser (see step 2, Alternative). Do not set `GPB_BROWSER_CHANNEL=chromium` for sign-in: Playwright's bundled Chromium is blocked too. If the error repeats, delete `<backup folder>\.gphotos-backup\browser-profile` and run `run.bat login` again. |
 | `Chrome exited before it opened the backup profile` or profile is busy | Another Chrome window may still use `.gphotos-backup\browser-profile`, or the watcher is running. Close that window or end the watcher task, then run `login` (or `doctor`) again. |
 | `Another backup process is already running` | The watcher task or another backup command is using the backup folder. Wait, or end the watcher task first. |
-| Watcher stopped: sign-in failed 3 times | Follow section 7. It stops on purpose instead of retrying forever. |
+| Watcher stopped: sign-in failed 3 times | Follow section 6. It stops on purpose instead of retrying forever. |
 | `doctor` says `FAIL browser launch` | Install Google Chrome or set `GPB_CHROME_PATH`, close Chrome windows that use the backup profile, and run `doctor` again. |
 | `doctor` says `WARN cookie route ... Playwright fallback` | Normal Chrome login did not run. Install Google Chrome, stop the watcher, and run `login` again. |
 | `doctor` says `FAIL saved session` | Run `run.bat login` and sign in again in the Chrome window. If it repeats, check the internet connection and run `doctor` again. |

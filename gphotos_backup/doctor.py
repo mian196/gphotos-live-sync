@@ -17,7 +17,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .api import AuthError, PhotosApiError, PhotosClient, RateLimitError
-from .auth import LOGIN_METHOD_NORMAL_CHROME, LOGIN_METHOD_PLAYWRIGHT, read_cookies
+from .auth import (
+    LOGIN_METHOD_COOKIES_TXT,
+    LOGIN_METHOD_NORMAL_CHROME,
+    LOGIN_METHOD_PLAYWRIGHT,
+    has_saved_session,
+    read_cookies,
+)
 from .chrome import ChromeProfileBusy, NormalChrome, find_chrome
 from .db import Database
 from .paths import human_size
@@ -132,6 +138,12 @@ def check_cookie_route(meta: dict[str, str] | None) -> Check:
             "Login route: Playwright fallback (normal Chrome with localhost CDP was not used). Saved-cookie reads: Playwright headless profile.",
             "Install Google Chrome if needed, then run login again to use the normal Chrome route.",
         )
+    if method == LOGIN_METHOD_COOKIES_TXT:
+        return Check(
+            name,
+            "PASS",
+            "Login route: imported cookies.txt from your normal browser. Saved-cookie reads: cookies.json in the backup folder.",
+        )
     return Check(
         name,
         "WARN",
@@ -150,7 +162,7 @@ def check_saved_session(
 ) -> tuple[Check, object | None]:
     name = "saved session"
     logger = logger or log
-    if not profile_dir.is_dir() or not any(profile_dir.iterdir()):
+    if not has_saved_session(profile_dir):
         return Check(
             name,
             "FAIL",

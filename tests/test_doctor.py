@@ -85,6 +85,10 @@ class DoctorCheckTests(unittest.TestCase):
         unknown = doctor.check_cookie_route({})
         self.assertEqual(unknown.status, "WARN")
         self.assertIn("not recorded", unknown.message)
+        imported = doctor.check_cookie_route({"login_method": "cookies-txt-import"})
+        self.assertEqual(imported.status, "PASS")
+        self.assertIn("cookies.txt", imported.message)
+        self.assertIn("cookies.json", imported.message)
 
     def test_browser_launch_pass_fail_and_skip(self):
         profile = self.target / STATE_DIR_NAME / "browser-profile"

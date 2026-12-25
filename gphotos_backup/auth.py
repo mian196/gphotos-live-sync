@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -22,7 +23,9 @@ _FALLBACK_WARNED = False
 
 LOGIN_METHOD_NORMAL_CHROME = "normal-chrome-cdp"
 LOGIN_METHOD_PLAYWRIGHT = "playwright-fallback"
+LOGIN_METHOD_COOKIES_TXT = "cookies-txt-import"
 COOKIE_READ_ROUTE = "Playwright headless profile (Chrome decrypts its own cookies from browser-profile)"
+IMPORTED_COOKIES_NAME = "cookies.json"
 
 
 @dataclass
@@ -85,9 +88,74 @@ def _launch_context(playwright, profile_dir: Path, *, headless: bool, logger: lo
     )
 
 
+def saved_cookies_file(profile_dir: Path) -> Path:
+    """File that holds cookies imported from a cookies.txt export (next to the browser profile)."""
+    return Path(profile_dir).parent / IMPORTED_COOKIES_NAME
+
+
+def has_saved_session(profile_dir: Path) -> bool:
+    """True if a browser profile or an imported cookies file exists."""
+    profile_dir = Path(profile_dir)
+    return saved_cookies_file(profile_dir).is_file() or (profile_dir.is_dir() and any(profile_dir.iterdir()))
+
+
+def _save_imported_cookies(profile_dir: Path, cookies: list[dict]) -> None:
+    path = saved_cookies_file(profile_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cookies, indent=0), encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _clear_imported_cookies(profile_dir: Path) -> None:
+    try:
+        saved_cookies_file(profile_dir).unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logging.getLogger("gphotos_backup").warning("Could not remove the old imported cookies file: %s", exc)
+
+
+def parse_netscape_cookies(text: str) -> list[dict]:
+    """Parse a Netscape cookies.txt export (for example from the Get cookies.txt LOCALLY extension)."""
+    cookies: list[dict] = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#HttpOnly_"):
+            line = line[len("#HttpOnly_") :]
+        elif line.startswith("#"):
+            continue
+        parts = line.split("\t", 6)
+        if len(parts) != 7:
+            continue
+        domain, _flag, path, _secure, _expiry, name, value = parts
+        domain = domain.strip()
+        name = name.strip()
+        if not domain or not name or value == "":
+            continue
+        cookies.append({"name": name, "value": value, "domain": domain, "path": path.strip() or "/"})
+    return cookies
+
+
 def read_cookies(profile_dir: Path, logger: logging.Logger | None = None) -> list[dict]:
-    """Open the saved profile headlessly (no window), read its Google cookies, and close it."""
+    """Return saved Google cookies: an imported cookies.json first, else the headless browser profile."""
     logger = logger or logging.getLogger("gphotos_backup")
+    imported = saved_cookies_file(profile_dir)
+    if imported.is_file():
+        try:
+            cookies = json.loads(imported.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise AuthError(f"Could not read the imported cookies file ({exc}). Run login --cookies again.") from exc
+        if not isinstance(cookies, list) or not has_google_session_cookies(cookies):
+            raise AuthError(
+                "The imported cookies file has no valid Google sign-in cookies. "
+                "Export a fresh cookies.txt and run login --cookies again."
+            )
+        return cookies
     if not profile_dir.is_dir() or not any(profile_dir.iterdir()):
         raise AuthError("No saved Google session yet. Run the login command first and sign in in the Chrome window.")
     sync_playwright = _import_playwright()
@@ -235,19 +303,62 @@ def _login_playwright(
                 pass
 
 
+def _login_cookies_txt(
+    profile_dir: Path,
+    cookies_file: Path,
+    *,
+    delay: float,
+    logger: logging.Logger,
+    print_func,
+) -> LoginResult:
+    """Import a Netscape cookies.txt exported from a normal browser session where you are signed in."""
+    source = Path(os.path.expandvars(str(cookies_file))).expanduser()
+    try:
+        text = source.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise AuthError(f"Could not read the cookies file {source}: {exc}") from exc
+    cookies = parse_netscape_cookies(text)
+    if not has_google_session_cookies(cookies):
+        raise AuthError(
+            "The cookies file has no Google sign-in cookies. Sign in at photos.google.com in your normal browser, "
+            "export all cookies, then run login --cookies again."
+        )
+    try:
+        client = PhotosClient(cookies, delay=delay, max_retries=0)
+        email = client.whoami()
+    except AuthError as exc:
+        raise AuthError(f"The cookies file is not a valid Google Photos session: {exc}") from exc
+    _save_imported_cookies(profile_dir, cookies)
+    logger.info("login imported %d cookie(s) from cookies.txt", len(cookies))
+    print_func(f"Signed in as: {email}")
+    print_func(
+        "The session is saved in the backup folder. Later runs use the imported cookies without a browser window."
+    )
+    return LoginResult(email=email, method=LOGIN_METHOD_COOKIES_TXT)
+
+
 def login(
-    profile_dir: Path, *, delay: float, logger: logging.Logger | None = None, input_func=input, print_func=print
+    profile_dir: Path,
+    *,
+    delay: float,
+    logger: logging.Logger | None = None,
+    input_func=input,
+    print_func=print,
+    cookies_file: Path | None = None,
 ) -> LoginResult:
     """Sign in once.
 
     1. Preferred: normal Google Chrome (not Playwright-controlled) with the dedicated backup profile,
        cookies read from the live browser through a localhost CDP port.
-    2. Last resort: Playwright persistent context, only when normal Chrome/CDP is unavailable.
+    2. Alternative: ``cookies_file`` imports a Netscape cookies.txt exported from your normal browser.
+    3. Last resort: Playwright persistent context, only when normal Chrome/CDP is unavailable.
     """
     logger = logger or logging.getLogger("gphotos_backup")
     print_func("")
+    if cookies_file is not None:
+        return _login_cookies_txt(profile_dir, cookies_file, delay=delay, logger=logger, print_func=print_func)
     try:
-        return _login_normal_chrome(
+        result = _login_normal_chrome(
             profile_dir, delay=delay, logger=logger, input_func=input_func, print_func=print_func
         )
     except ChromeProfileBusy as exc:
@@ -259,4 +370,8 @@ def login(
         )
         logger.warning(message)
         print_func(message)
-        return _login_playwright(profile_dir, delay=delay, logger=logger, input_func=input_func, print_func=print_func)
+        result = _login_playwright(
+            profile_dir, delay=delay, logger=logger, input_func=input_func, print_func=print_func
+        )
+    _clear_imported_cookies(profile_dir)
+    return result

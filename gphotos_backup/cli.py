@@ -150,7 +150,7 @@ def cmd_login(args: argparse.Namespace) -> int:
     try:
         print(f"Backup folder: {target}")
         try:
-            outcome = auth.login(profile, delay=args.delay, logger=log)
+            outcome = auth.login(profile, delay=args.delay, logger=log, cookies_file=getattr(args, "cookies", None))
         except AuthError as exc:
             log.error("Login failed: %s", exc)
             _error(str(exc))
@@ -349,7 +349,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     profile = directory / "browser-profile"
     print(f"Backup folder: {target}")
     print(f"Files on disk: {LIBRARY_ROOT}/YYYY/MM/ (one original per item) and {ALBUMS_ROOT}/<album>/ (links).")
-    print(f"Saved browser session: {'yes' if profile.is_dir() and any(profile.iterdir()) else 'no (run login)'}")
+    print(f"Saved browser session: {'yes' if auth.has_saved_session(profile) else 'no (run login)'}")
     if not db_path.is_file():
         print("No index yet. Run sync-once after login.")
         return 0
@@ -465,6 +465,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_target(login)
     login.add_argument(
         "--delay", type=float, default=DEFAULT_DELAY, help="seconds between requests during the session check"
+    )
+    login.add_argument(
+        "--cookies",
+        metavar="FILE",
+        default=None,
+        help="instead of opening Chrome, import a cookies.txt exported from a normal browser where you are signed in",
     )
     login.add_argument("--verbose", action="store_true", help="show detailed progress on the console")
     login.set_defaults(func=cmd_login)

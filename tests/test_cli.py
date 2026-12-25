@@ -145,6 +145,28 @@ class CliCommandTests(unittest.TestCase):
         self.assertIn("Watcher stopped by user", out.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
 
+    def test_login_with_cookies_option_passes_file_to_auth(self):
+        parser = cli.build_parser()
+        parsed = parser.parse_args(["login", "--target", "x", "--cookies", "cookies.txt"])
+        self.assertEqual(parsed.cookies, "cookies.txt")
+        args = argparse.Namespace(target=str(self.target), delay=0, verbose=False, cookies="cookies.txt")
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli, "TARGET_POINTER", self.pointer),
+            mock.patch.object(
+                cli.auth, "login", return_value=LoginResult("me@example.com", "cookies-txt-import")
+            ) as login,
+            redirect_stdout(out),
+        ):
+            code = cli.cmd_login(args)
+        self.assertEqual(code, 0)
+        self.assertEqual(login.call_args.kwargs["cookies_file"], "cookies.txt")
+        with Database(self.target / STATE_DIR_NAME / "index.sqlite3") as db:
+            self.assertEqual(db.get_meta("login_method"), "cookies-txt-import")
+        lock = InstanceLock(self.target / STATE_DIR_NAME / "sync.lock")
+        self.assertTrue(lock.acquire())
+        lock.release()
+
     def test_login_refuses_while_watcher_lock_is_held(self):
         args = argparse.Namespace(target=str(self.target), delay=0, verbose=False)
         lock = InstanceLock(self.target / STATE_DIR_NAME / "sync.lock")

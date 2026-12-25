@@ -221,5 +221,63 @@ class ReadCookiesTests(unittest.TestCase):
         self.assertIn("no saved Google sign-in cookies", str(ctx.exception))
 
 
+COOKIES_TXT = (
+    "# Netscape HTTP Cookie File\n"
+    "#HttpOnly_.google.com\tTRUE\t/\tTRUE\t0\tSID\tsession-value\n"
+    "#HttpOnly_.google.com\tTRUE\t/\tTRUE\t0\t__Secure-1PSID\tsecure-value\n"
+    ".example.com\tTRUE\t/\tFALSE\t0\tOTHER\tignore-me\n"
+)
+
+
+class CookiesTxtImportTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.profile = self.root / "browser-profile"
+        self.cookies_txt = self.root / "cookies.txt"
+        self.cookies_txt.write_text(COOKIES_TXT, encoding="utf-8")
+        FakePhotosClient.instances = []
+        FakePhotosClient.fail_times = 0
+
+    def test_parse_netscape_cookies_keeps_google_cookies_and_skips_comments(self):
+        parsed = auth.parse_netscape_cookies(COOKIES_TXT)
+        names = [cookie["name"] for cookie in parsed]
+        self.assertEqual(names, ["SID", "__Secure-1PSID", "OTHER"])
+        self.assertEqual(parsed[0]["domain"], ".google.com")
+        self.assertEqual(parsed[0]["path"], "/")
+        self.assertEqual(parsed[0]["value"], "session-value")
+
+    def test_login_with_cookies_file_saves_session_and_reads_it_without_browser(self):
+        prints = []
+        with (
+            mock.patch.object(auth, "PhotosClient", FakePhotosClient),
+            mock.patch.object(auth, "_import_playwright", side_effect=AssertionError("no browser launch")),
+        ):
+            result = auth.login(
+                self.profile, delay=0, logger=mock.Mock(), print_func=prints.append, cookies_file=self.cookies_txt
+            )
+            cookies = auth.read_cookies(self.profile)
+        self.assertEqual(result, LoginResult(email="me@example.com", method="cookies-txt-import"))
+        self.assertEqual([cookie["name"] for cookie in cookies], ["SID", "__Secure-1PSID", "OTHER"])
+        self.assertTrue(auth.saved_cookies_file(self.profile).is_file())
+        self.assertIn("Signed in as: me@example.com", "\n".join(prints))
+
+    def test_login_with_cookies_file_rejects_file_without_google_sign_in(self):
+        self.cookies_txt.write_text(
+            "# Netscape HTTP Cookie File\n.example.com\tTRUE\t/\tFALSE\t0\tOTHER\tx\n", encoding="utf-8"
+        )
+        with mock.patch.object(auth, "PhotosClient", FakePhotosClient):
+            with self.assertRaises(AuthError) as ctx:
+                auth.login(self.profile, delay=0, logger=mock.Mock(), cookies_file=self.cookies_txt)
+        self.assertIn("no Google sign-in cookies", str(ctx.exception))
+        self.assertFalse(auth.saved_cookies_file(self.profile).is_file())
+
+    def test_login_with_missing_cookies_file_raises_auth_error(self):
+        with self.assertRaises(AuthError) as ctx:
+            auth.login(self.profile, delay=0, logger=mock.Mock(), cookies_file=self.root / "missing.txt")
+        self.assertIn("Could not read the cookies file", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
