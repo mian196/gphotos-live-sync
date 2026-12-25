@@ -48,7 +48,7 @@ def find_chrome() -> Path | None:
     override = os.environ.get("GPB_CHROME_PATH", "").strip().strip('"')
     if override:
         candidates.append(Path(os.path.expandvars(override)).expanduser())
-    if os.name == "nt":
+    if sys.platform == "win32":
         for env_name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
             base = os.environ.get(env_name)
             if base:
